@@ -10,6 +10,10 @@ scores into group-relative advantages, and take one gradient step on the policy-
 a KL penalty towards the frozen start model. Groups whose answers all score alike are skipped (they
 carry no signal). Resumes from ``<out>/last.pt``; stops after ``--max-minutes`` (a spending cap).
 Evaluate the result with scripts/eval_sft.py like any other checkpoint.
+
+With --v2 the prompts and rewards are those of posttrain.v2_rl (pass --init, --tokenizer and
+--stories for the v2 files; evaluate with scripts/eval_sft_v2.py). In the log, reward_mixed is then
+the long-conversation pool.
 """
 
 from __future__ import annotations
@@ -24,6 +28,7 @@ import torch
 
 from tinygpt.optim import AdamW, LossScaler
 from tinygpt.optim.adamw import split_decay_groups
+from tinygpt.posttrain import v2_rl
 from tinygpt.posttrain.chat import ChatFormat
 from tinygpt.posttrain.rewards import turn_reward
 from tinygpt.posttrain.rl import (
@@ -51,6 +56,8 @@ def main() -> None:
     p.add_argument("--micro", type=int, default=4, help="answers scored per backward pass")
     p.add_argument("--temperature", type=float, default=1.0)
     p.add_argument("--mixed-frac", type=float, default=0.8)
+    p.add_argument("--v2", action="store_true", help="v2 tool format, prompts and rewards")
+    p.add_argument("--long-frac", type=float, default=0.1, help="--v2: share of long prompts")
     p.add_argument("--lr", type=float, default=1e-5)
     p.add_argument("--beta", type=float, default=0.02, help="weight of the KL penalty")
     p.add_argument("--clip", type=float, default=1.0)
@@ -75,8 +82,14 @@ def main() -> None:
         step = ck["step"]
         print(f"resumed at step {step}", flush=True)
     fmt = ChatFormat(BPETokenizer.load(args.tokenizer))
-    pools = training_pools(fmt, read_story_exchanges(args.stories, limit=3000))
-    print(f"pools: {len(pools[0])} tool prompts, {len(pools[1])} mixed prompts", flush=True)
+    stories = read_story_exchanges(args.stories, limit=3000)
+    if args.v2:
+        pools = v2_rl.pools(fmt, stories, model.cfg.seq_len)
+        score_turn, second = v2_rl.reward, args.long_frac
+    else:
+        pools = training_pools(fmt, stories)
+        score_turn, second = turn_reward, args.mixed_frac
+    print(f"pools: {len(pools[0])} and {len(pools[1])} prompts", flush=True)
     cfg = {**meta["config"], "rl": {"method": "grpo", **vars(args)}}
     clipper = LossScaler(enabled=False)
     log = out / "metrics.csv"
@@ -93,9 +106,9 @@ def main() -> None:
         groups = []  # (case, samples, advantages)
         rewards = {"mixed": [], "tool": []}
         for _ in range(args.prompts):
-            case = draw(pools, args.mixed_frac, rng)
+            case = draw(pools, second, rng)
             samples = sample_group(model, fmt, case, args.group, args.temperature)
-            r = torch.tensor([turn_reward(fmt, case, s) for s in samples])
+            r = torch.tensor([score_turn(fmt, case, s) for s in samples])
             rewards["mixed" if case.meta.get("mixed") else "tool"] += r.tolist()
             adv = group_advantages(r).to(
                 device

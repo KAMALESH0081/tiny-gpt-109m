@@ -51,3 +51,8 @@ checked. The one exception is the question about the start of a long conversatio
 - tool calls are written greedily whatever `temperature` says;
 - history that does not fit loses its oldest exchanges; system message and tools are kept;
 - `max_tokens` defaults to 512; `top_p`, `stop`, `n`, `response_format` and a forced `tool_choice` are ignored.
+
+## V2-009: GRPO rewards are the SFT checks, summed (2026-12-29, not yet run on a real model)
+`posttrain/v2_rl.py`: a call earns 0.2 (valid) + 0.2 (right tool) + 0.6 (exact arguments); a text turn earns 1 if it does
+not call and copies the values it has to. A tenth of the prompts are the last question of a long conversation. System-prompt
+style rules are not part of the reward; only the KL penalty protects them.

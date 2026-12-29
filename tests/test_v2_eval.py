@@ -8,6 +8,7 @@ import torch
 from tinygpt.config import ModelConfig
 from tinygpt.eval.v2_eval import asked_value, evaluate, late_turn, score
 from tinygpt.model import GPT
+from tinygpt.posttrain import v2_rl
 from tinygpt.posttrain.chat import ChatFormat, Message
 from tinygpt.posttrain.toolgen import Dialogue, Gen
 from tinygpt.tokenizer import BPETokenizer
@@ -84,3 +85,25 @@ def test_evaluate_runs_on_a_tiny_model(fmt: ChatFormat) -> None:
     assert report["conversations"] == 2 and report["calls"] == 2
     assert set(report["call"]) == {"decision", "valid", "name", "args"}
     assert report["late"]["<=1024"]["n"] == 1
+
+
+def test_rl_reward_of_gold_is_one_and_pools_fit(fmt: ChatFormat) -> None:
+    # the test tokenizer is nearly one byte per token, so conversations are very long here
+    gen = Gen(0)
+    short = [c for _ in range(40) for c in v2_rl._cases(fmt, gen.conversation(), False, 10**6)]
+    long = [c for _ in range(4)
+            for c in v2_rl._cases(fmt, gen.long_conversation(600), True, 10**6)]  # fmt: skip
+    assert {c.kind for c in short} == {"call", "reply"} and len(long) == 4
+    assert not v2_rl._cases(fmt, gen.long_conversation(600), True, 100)
+    for case in [*short, *long]:
+        assert v2_rl.reward(fmt, case, list(case.gold)) == 1.0
+        assert v2_rl.reward(fmt, case, list(case.gold)[:-1]) == 0.0
+
+
+def test_rl_reward_does_not_favour_calling(fmt: ChatFormat) -> None:
+    d = _dialogue()
+    reply = v2_rl._cases(fmt, d, False, 4096)[1]
+    assert v2_rl.reward(fmt, reply, _turn(fmt, d.messages[1])) == 0.0
+    call = v2_rl._cases(fmt, d, False, 4096)[0]
+    other = Message.call("get_fare", {"city": "Rome", "count": 3})
+    assert v2_rl.reward(fmt, call, _turn(fmt, other)) == pytest.approx(0.4)
