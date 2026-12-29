@@ -61,3 +61,8 @@ style rules are not part of the reward; only the KL penalty protects them.
 The pre-flight on 2 x T4 (docs/learning/03-preflight.md): 16 is the fastest that fits at 1,024 (32 is out of memory), 4 fits
 at 4,096 with 9.75 GB (8 is out of memory; 2 is as fast with 5.63 GB). No chunked loss or block checkpointing: both are slower
 and memory is not short. If a long-stage session runs out of memory, use micro-batch 2 with accumulation 16.
+
+## V2-011: long documents and books (2026-12-29)
+"Long" means 8,000 characters or more, about 2,000 tokens. Books come from `sedthh/gutenberg_english`, 10,000 to 2,000,000
+characters, with wrapped lines joined and the ones that still carry a Project Gutenberg licence page left out.
+Licences: FineWeb-Edu ODC-BY, TinyStories CDLA-Sharing-1.0, the books are public-domain works. The release must say so.

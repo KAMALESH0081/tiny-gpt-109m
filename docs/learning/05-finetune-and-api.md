@@ -27,3 +27,8 @@ connect, **not** that anything is accurate.
     python scripts/train.py configs/sft_v2.yaml train.init_from=runs/v2/last.pt data.data_dir=<parent of sft_v2>
     python scripts/eval_sft_v2.py --checkpoint runs/sft_v2/last.pt --data <sft_v2>
     python scripts/serve_api.py --checkpoint runs/sft_v2/last.pt --tokenizer <sft_v2>/tokenizer.json
+
+## The full SFT data set
+105,730 conversations in 16,957 rows of 4,097 tokens (69.5M tokens, of which 23.2M are assistant turns that are trained).
+Median length 546 tokens; 10,589 are over 1,024 and 3,890 over 2,048. Two epochs are 4,240 steps, about 2 GPU hours at the
+pre-flight's 4,096 speed *(estimate)*.

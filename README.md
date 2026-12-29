@@ -3,7 +3,7 @@
 A ~109M-parameter language model built from scratch, served through an OpenAI-style API so that **LangChain** can use it
 with tools you define. Trained once, fully, on Kaggle GPUs.
 
-**Status:** code and config are tested on CPU; the training data is being built. No v2 model has been trained yet.
+**Status:** code, data and a GPU pre-flight are done; the long pre-training run is next. No v2 model has been trained yet.
 
 **Builds on [tiny-gpt v1](https://github.com/KAMALESH0081/tiny-gpt)** (18.9M parameters):
 [model](https://huggingface.co/Kamalesh0081/tiny-gpt) ·
