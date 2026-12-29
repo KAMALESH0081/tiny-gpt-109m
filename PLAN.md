@@ -74,6 +74,7 @@ at a time and delete it, or tokenize inside Kaggle. Check Kaggle's dataset size 
 |---|---|---|
 | 16% (v1) | ~26k | ~63 h |
 | 25% (bigger matrices) | ~41k | ~41 h |
+| **measured, phase 3:** 17% at 1,024 and 19% at 4,096 | 28.5k and 20.6k | **~60 h** (54 h + 7 h) |
 
 The 4,096 stage costs more per token; the totals above allow for it.
 

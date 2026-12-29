@@ -8,7 +8,8 @@ step train.stop_step it uses configs/v2.yaml, after that configs/v2_long.yaml (4
 
 Push (from the project folder):
     kaggle kernels push -p notebooks/kaggle_train --accelerator NvidiaTeslaT4
-FIRST session: MAX_MINUTES = 75, then check the log against the stop rule (PLAN.md section 5).
+FIRST session: MAX_MINUTES = 90 (step 1,000 = 131M tokens is about 77 min in), then check the log
+against the stop rule (PLAN.md section 5).
 LATER sessions: add "kamal2026/tinygpt-v2-train" to kernel_sources and raise MAX_MINUTES.
 """
 
@@ -18,7 +19,7 @@ import shutil
 import subprocess
 import sys
 
-MAX_MINUTES = 75  # training time of THIS session; edit before every push
+MAX_MINUTES = 90  # training time of THIS session; edit before every push
 RUN = "v2"
 INPUT, WORK = "/kaggle/input", "/kaggle/working"
 

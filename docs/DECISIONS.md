@@ -56,3 +56,8 @@ checked. The one exception is the question about the start of a long conversatio
 `posttrain/v2_rl.py`: a call earns 0.2 (valid) + 0.2 (right tool) + 0.6 (exact arguments); a text turn earns 1 if it does
 not call and copies the values it has to. A tenth of the prompts are the last question of a long conversation. System-prompt
 style rules are not part of the reward; only the KL penalty protects them.
+
+## V2-010: keep micro-batch 16 (1,024) and 4 (4,096) (2026-12-29)
+The pre-flight on 2 x T4 (docs/learning/03-preflight.md): 16 is the fastest that fits at 1,024 (32 is out of memory), 4 fits
+at 4,096 with 9.75 GB (8 is out of memory; 2 is as fast with 5.63 GB). No chunked loss or block checkpointing: both are slower
+and memory is not short. If a long-stage session runs out of memory, use micro-batch 2 with accumulation 16.
