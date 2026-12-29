@@ -1,0 +1,14 @@
+{
+  "id": "kamal2026/tinygpt-v2-data",
+  "title": "tinygpt v2 data",
+  "code_file": "build_data.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": "true",
+  "enable_gpu": "false",
+  "enable_tpu": "false",
+  "enable_internet": "true",
+  "dataset_sources": ["kamal2026/tinygpt-v2-code"],
+  "competition_sources": [],
+  "kernel_sources": []
+}

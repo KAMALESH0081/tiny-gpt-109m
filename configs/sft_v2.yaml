@@ -1,0 +1,27 @@
+# v2 supervised fine-tuning (phase 5): the pre-trained model learns to read tool definitions, call
+# them and hold long mixed conversations. Data: scripts/prepare_sft_v2.py. Loss on the assistant's
+# turns only. Rates are v1's winner relative to pre-training (0.2x the peak, D-023); not re-swept.
+# Start from the pre-trained weights with `train.init_from=<runs/v2/last.pt>`.
+extends: v2_long.yaml     # 4,096 context and its RoPE base
+
+data:
+  kind: sft
+  dataset: sft_v2
+
+optim:
+  schedule: cosine
+  min_lr_ratio: 0.1
+  warmup_steps: 100
+  muon_lr: 0.0015
+  lr: 3.75e-4            # AdamW groups: the same 1:4 ratio to the Muon rate as in pre-training
+
+train:
+  run_name: sft_v2
+  micro_batch_size: 4     # x 2 GPUs x accumulation 1 = 8 rows of 4,096 per step
+  grad_accum_steps: 2     # GLOBAL count
+  max_steps: 3000         # set to 2 epochs: 2 x rows / 8 (prepare_sft_v2.py prints the rows)
+  log_interval: 25
+  eval_interval: 500
+  eval_steps: 25
+  ckpt_interval: 250
+  snapshot_steps: []

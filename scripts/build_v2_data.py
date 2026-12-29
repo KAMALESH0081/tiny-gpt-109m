@@ -35,6 +35,8 @@ HUB = "https://huggingface.co"
 WEB_REPO, WEB_DIR = "HuggingFaceFW/fineweb-edu", "sample/10BT"  # ODC-BY
 BOOK_REPO, BOOK_DIR = "sedthh/gutenberg_english", "data"  # public-domain books
 
+STORY_REPO, STORY_FILE = "roneneldan/TinyStories", "TinyStories-train.txt"  # CDLA-Sharing-1.0
+
 WEB_FILES = range(1, 7)  # plus --web0: about 5.5B tokens for the 1,024 stage
 LONG_FILES = range(7, 9)  # only their long pages, for the 4,096 stage
 LONG_MIN_CHARS = 8_000  # about 2,000 tokens
@@ -106,8 +108,6 @@ def take(docs: Iterable[str], n_bytes: int) -> Iterator[str]:
 
 
 def train_tokenizer(path: Path, stories: Path, web0: Path, books: Path) -> BPETokenizer:
-    if path.exists():
-        return BPETokenizer.load(path)
     web = clean_documents(iter_parquet(web0))
     sample = list(take(web, 170_000_000))
     held_web = list(take(web, 10_000_000))  # the pages that follow: not trained on
@@ -132,8 +132,8 @@ def train_tokenizer(path: Path, stories: Path, web0: Path, books: Path) -> BPETo
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     p.add_argument("--root", required=True, type=Path, help="on D:, not C:")
-    p.add_argument("--stories", required=True, type=Path, help="TinyStories-train.txt")
-    p.add_argument("--web0", required=True, type=Path, help="FineWeb-Edu 000_00000.parquet")
+    p.add_argument("--stories", type=Path, help="TinyStories-train.txt; downloaded if not given")
+    p.add_argument("--web0", type=Path, help="FineWeb-Edu file 000; downloaded if not given")
     p.add_argument("--workers", type=int, default=6)
     args = p.parse_args()
 
@@ -144,21 +144,39 @@ def main() -> None:
     def done(name: str) -> bool:  # build_shards writes meta.json last
         return (parts / name / "meta.json").exists()
 
+    def stories() -> Path:
+        if args.stories:
+            return args.stories
+        entry = next(f for f in hub_files(STORY_REPO, "") if f["path"] == STORY_FILE)
+        return download(STORY_REPO, entry, raw / STORY_FILE)
+
+    def web0() -> Path:
+        return args.web0 or download(WEB_REPO, web[0], raw / "000.parquet")
+
     tok_path = args.root / "tokenizer" / "tok16k_v2.json"
     if not tok_path.exists():
         download(BOOK_REPO, books, raw / "books.parquet")
-    tok = train_tokenizer(tok_path, args.stories, args.web0, raw / "books.parquet")
+    if tok_path.exists():
+        tok = BPETokenizer.load(tok_path)
+    else:
+        tok = train_tokenizer(tok_path, stories(), web0(), raw / "books.parquet")
 
     if not done("books"):
         path = download(BOOK_REPO, books, raw / "books.parquet")
         build_part(parts / "books", book_documents(path), tok, BOOK_FILTER, args.workers, 20, 20)
         path.unlink()
     if not done("tinystories"):
-        docs = iter_txt(args.stories)
+        path = stories()
+        docs = iter_txt(path)
         build_part(parts / "tinystories", docs, tok, FilterConfig(), args.workers, 2000)
+        if not args.stories:
+            path.unlink()
     if not done("web_000"):
-        docs = iter_parquet(args.web0)
+        path = web0()
+        docs = iter_parquet(path)
         build_part(parts / "web_000", docs, tok, FilterConfig(), args.workers, 2000)
+        if not args.web0:
+            path.unlink()
     long_filter = FilterConfig(min_chars=LONG_MIN_CHARS)
     for files, prefix, filters in (
         (WEB_FILES, "web", FilterConfig()),

@@ -7,6 +7,7 @@ ids ourselves and only the message text goes through the tokenizer. Two reasons:
   * no BPE merge can straddle a role token, so training and live chat see identical ids.
 
     <|system|> ... <|end|>
+    <|tools|> [{tool definition}, ...] <|end|>          (v2: optional, before the first user turn)
     <|user|> ... <|end|>
     <|assistant|> answer text <|end|>
     <|assistant|> <|tool_call|> {"name": "calculator", "arguments": {...}} <|end|>
@@ -25,6 +26,7 @@ predicting the user's side of the dialogue.
 
 from __future__ import annotations
 
+import json
 from collections.abc import Sequence
 from dataclasses import dataclass
 
@@ -38,7 +40,14 @@ SYSTEM_PROMPT = (
     "convert(value, from_unit, to_unit), date(op, ...), search(query). "
     "Call a tool when you need an exact number, a date or a fact; otherwise just answer."
 )
-ROLES = ("system", "user", "assistant", "tool")
+ROLES = ("system", "tools", "user", "assistant", "tool")
+
+
+def tools_text(tools: Sequence[dict]) -> str:
+    """Tool definitions as the model reads them. Training data and the API must both use this.
+
+    Each tool: {"name", "description", "parameters": {key: {"type", "description"}}, "required"}."""
+    return json.dumps(list(tools), ensure_ascii=False)
 
 
 @dataclass(frozen=True)
@@ -50,6 +59,11 @@ class Message:
     @classmethod
     def system(cls, text: str = SYSTEM_PROMPT) -> Message:
         return cls("system", text)
+
+    @classmethod
+    def tools(cls, text: str) -> Message:
+        """The tool definitions of this conversation (see ``tools_text``)."""
+        return cls("tools", text)
 
     @classmethod
     def user(cls, text: str) -> Message:
@@ -77,6 +91,8 @@ def check_messages(messages: Sequence[Message]) -> None:
             raise ValueError(f"unknown role {m.role!r}")
         if m.role == "system" and i != 0:
             raise ValueError("a system message can only come first")
+        if m.role == "tools" and i != (1 if messages[0].role == "system" else 0):
+            raise ValueError("tool definitions come once, first or right after the system message")
         if m.is_call and m.role != "assistant":
             raise ValueError("only an assistant message can be a tool call")
         if (m.role == "tool") != after_call:
@@ -126,6 +142,7 @@ class ChatFormat:
         self.tok = tok
         ids = tok.special_to_id
         self.system = ids["<|system|>"]
+        self.tools = ids.get("<|tools|>")  # absent from v1 tokenizers
         self.user = ids["<|user|>"]
         self.assistant = ids["<|assistant|>"]
         self.tool_call = ids["<|tool_call|>"]
@@ -138,7 +155,10 @@ class ChatFormat:
             marker = [self.tool_call] if m.is_call else []
             ids = [self.assistant, *marker, *body, self.end]
             return ids, [0] + [1] * (len(ids) - 1)  # not the <|assistant|> prompt token
-        role_id = {"system": self.system, "user": self.user, "tool": self.tool_result}[m.role]
+        if m.role == "tools" and self.tools is None:
+            raise ValueError("this tokenizer has no <|tools|> token")
+        role_id = {"system": self.system, "tools": self.tools, "user": self.user,
+                   "tool": self.tool_result}[m.role]  # fmt: skip
         ids = [role_id, *body, self.end]
         return ids, [0] * len(ids)
 
