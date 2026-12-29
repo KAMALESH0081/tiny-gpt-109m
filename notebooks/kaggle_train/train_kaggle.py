@@ -10,7 +10,9 @@ Push (from the project folder):
     kaggle kernels push -p notebooks/kaggle_train --accelerator NvidiaTeslaT4
 FIRST session: MAX_MINUTES = 90 (step 1,000 = 131M tokens is about 77 min in), then check the log
 against the stop rule (PLAN.md section 5).
-LATER sessions: add "kamal2026/tinygpt-v2-train" to kernel_sources and raise MAX_MINUTES.
+LATER sessions: add "kamal2026/tinygpt-v2-train" to kernel_sources, set RESUME = True and raise
+MAX_MINUTES: at most 690 (Kaggle stops a session at 12 h), and at least 30 minutes less than the
+GPU quota left (`kaggle quota`).
 """
 
 import glob
@@ -20,6 +22,7 @@ import subprocess
 import sys
 
 MAX_MINUTES = 90  # training time of THIS session; edit before every push
+RESUME = False  # True from the second session on: then a missing checkpoint is an error
 RUN = "v2"
 INPUT, WORK = "/kaggle/input", "/kaggle/working"
 
@@ -43,6 +46,9 @@ for ck in glob.glob(f"{INPUT}/**/runs/{RUN}/last.pt", recursive=True):
     if not os.path.exists(runs):
         shutil.copytree(os.path.dirname(ck), runs)
         print("restored:", ck, flush=True)
+if os.path.exists(f"{runs}/last.pt") != RESUME:
+    found = "was not" if RESUME else "was"
+    raise SystemExit(f"RESUME is {RESUME} but a previous checkpoint {found} found")
 
 step = 0
 if os.path.exists(f"{runs}/last.pt"):
