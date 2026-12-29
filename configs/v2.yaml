@@ -1,0 +1,40 @@
+# The one v2 pre-training run (PLAN.md): 108.9M dense model, about 6B tokens on Kaggle 2 x T4.
+# This file is the 1,024-context stage; v2_long.yaml continues the SAME run at 4,096.
+# micro_batch_size is a starting value: the pre-flight speed check may change it (then change
+# grad_accum_steps too, so a step stays 131,072 tokens).
+extends: base.yaml
+
+model:
+  d_model: 768
+  n_layer: 14
+  n_head: 12
+  n_kv_head: 4
+  ffn_dim: 2304
+
+data:
+  dataset: mix_v2
+  tokenizer_path: artifacts/tokenizer/tok16k_v2.json
+
+optim:
+  name: muon
+  foreach: true
+  muon_scale: spectral
+  muon_ns_dtype: fp16   # a T4 has no bf16
+  muon_lr: 0.008        # hidden matrices
+  lr: 2.0e-3            # AdamW: tied embedding and norm gains
+  warmup_steps: 200
+  decay_frac: 0.2
+  decay_shape: sqrt
+
+train:
+  run_name: v2
+  compile: true
+  micro_batch_size: 16
+  grad_accum_steps: 8   # global count: 16 x 8 x 1024 = 131,072 tokens per step
+  max_steps: 45800      # 6.0B tokens; the LR schedule spans both stages
+  stop_step: 42000      # then continue with v2_long.yaml
+  log_interval: 50
+  eval_interval: 500    # every 65M tokens
+  eval_steps: 25        # 0.4M tokens per validation set
+  ckpt_interval: 500
+  snapshot_steps: [36640]   # where the decay starts: it can be re-run from here
